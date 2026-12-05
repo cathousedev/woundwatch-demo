@@ -64,3 +64,8 @@ These are what makes each level an addition rather than a rewrite.
   S05_hapi_up.md: docker-compose.yml with one hapi service publishing 8080.
 - Append the PROGRESS.md line before every commit, so each commit carries its
   own PASS line and no commit is empty.
+- S08 photos carry bytes (`data`), but S03's analyze reads `photo["path"]`, and
+  S10's TOUCH excludes analyze.py. Resolution: demo.py writes the fetched bytes
+  to `data/cache/<case_id>/<date>.jpg` (already gitignored) and passes those
+  paths into analyze. The seam holds: the bytes still come from PhotoSource.
+  Alternative if the human prefers: let analyze accept bytes for every source.

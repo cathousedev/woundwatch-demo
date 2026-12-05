@@ -13,6 +13,7 @@ Invariant: Read a few wound photos out of a FHIR server, show them to a local mo
     describe.py
     photos.py
     push.py
+    demo.py
     seed.py
     cv/quality.py
     cv/segment.py
