@@ -12,7 +12,6 @@ TOUCH: demo.py, Makefile
 
 ```python
 import sys
-from pathlib import Path
 
 from analyze import analyze
 from photos import FhirPhotoSource
@@ -20,17 +19,10 @@ from push import push
 
 
 def main(patient_id: str) -> str:
-    cache = Path("data/cache") / patient_id
-    cache.mkdir(parents=True, exist_ok=True)
-    photos = []
-    for photo in FhirPhotoSource().get(patient_id):
-        path = cache / f"{photo['date']}.jpg"
-        path.write_bytes(photo["data"])
-        photos.append({"path": str(path), "date": photo["date"]})
     case = {
         "case_id": patient_id,
         "patient_ref": f"Patient/{patient_id}",
-        "photos": photos,
+        "photos": FhirPhotoSource().get(patient_id),
     }
     return push(case, analyze(case))
 
@@ -39,9 +31,9 @@ if __name__ == "__main__":
     print("created", main(sys.argv[1]))
 ```
 
-Why the cache: photos arrive from FHIR as bytes, but `analyze` (S03) reads
-`photo["path"]`. demo.py writes the fetched bytes to the gitignored
-`data/cache/` and passes those paths in. Do not change analyze.py.
+Photos are bytes from PhotoSource to `analyze` to `push`. demo.py writes no
+files and creates no directories: nothing touches disk at demo time. Do not
+change `analyze.py`.
 
 In `Makefile`, replace only the existing `demo1` target with:
 

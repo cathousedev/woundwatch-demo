@@ -27,7 +27,7 @@ class FolderPhotoSource(PhotoSource):
         for path in sorted((PHOTO_DIR / case_id).glob("*.jpg")):
             photos.append(
                 {
-                    "path_or_name": str(path),
+                    "name": path.stem,
                     "date": path.stem,
                     "data": path.read_bytes(),
                 }
@@ -46,7 +46,7 @@ class FhirPhotoSource(PhotoSource):
             attachment = document["content"][0]["attachment"]
             photos.append(
                 {
-                    "path_or_name": document["id"],
+                    "name": document["id"],
                     "date": document["id"].removeprefix("photo-"),
                     "data": base64.b64decode(attachment["data"]),
                 }
@@ -60,8 +60,8 @@ if __name__ == "__main__":
     print([photo["date"] for photo in found])
 ```
 
-The date of a FHIR photo is the part of its id after `photo-`, because S07 did
-not store a date. Do not add one.
+Both sources return the same three keys. The date of a FHIR photo is the part of
+its id after `photo-`, because S07 did not store a date. Do not add one.
 
 ## Run
 

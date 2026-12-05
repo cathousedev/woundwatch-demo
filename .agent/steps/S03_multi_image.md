@@ -8,7 +8,7 @@ TOUCH: analyze.py
 ## Copy this exactly
 
 This is the complete new `analyze.py`. `load_case` and `PHOTO_DIR` are unchanged
-from S01; only `analyze` and everything below it are new.
+from S01; only `data_uri` and `analyze` are new.
 
 ```python
 import base64
@@ -26,13 +26,15 @@ MODEL_NAME = CONFIG["model"]["name"]
 
 def load_case(case_id: str) -> dict:
     folder = PHOTO_DIR / case_id
-    photos = [{"path": str(p), "date": p.stem} for p in sorted(folder.glob("*.jpg"))]
+    photos = [
+        {"name": p.stem, "date": p.stem, "data": p.read_bytes()}
+        for p in sorted(folder.glob("*.jpg"))
+    ]
     return {"case_id": case_id, "photos": photos}
 
 
-def data_uri(path: str) -> str:
-    encoded = base64.b64encode(Path(path).read_bytes()).decode("ascii")
-    return "data:image/jpeg;base64," + encoded
+def data_uri(data: bytes) -> str:
+    return "data:image/jpeg;base64," + base64.b64encode(data).decode("ascii")
 
 
 def analyze(case: dict) -> dict:
@@ -46,7 +48,7 @@ def analyze(case: dict) -> dict:
     content = [{"type": "text", "text": prompt}]
     for photo in case["photos"]:
         content.append(
-            {"type": "image_url", "image_url": {"url": data_uri(photo["path"])}}
+            {"type": "image_url", "image_url": {"url": data_uri(photo["data"])}}
         )
     payload = {
         "model": MODEL_NAME,
@@ -65,6 +67,9 @@ def analyze(case: dict) -> dict:
 if __name__ == "__main__":
     print(analyze(load_case("case-001"))["summary"])
 ```
+
+Photos are bytes in every case dict. No `.read_bytes()` here and no path
+resolution.
 
 ## Run
 

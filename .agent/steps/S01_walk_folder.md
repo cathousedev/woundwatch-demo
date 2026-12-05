@@ -17,7 +17,10 @@ PHOTO_DIR = Path("data/photos")
 
 def load_case(case_id: str) -> dict:
     folder = PHOTO_DIR / case_id
-    photos = [{"path": str(p), "date": p.stem} for p in sorted(folder.glob("*.jpg"))]
+    photos = [
+        {"name": p.stem, "date": p.stem, "data": p.read_bytes()}
+        for p in sorted(folder.glob("*.jpg"))
+    ]
     return {"case_id": case_id, "photos": photos}
 
 
@@ -27,8 +30,12 @@ def analyze(case: dict) -> dict:
 
 
 if __name__ == "__main__":
-    print(analyze(load_case("case-001")))
+    case = load_case("case-001")
+    print(f"{case['case_id']}: {len(case['photos'])} photos")
+    print(analyze(case))
 ```
+
+`data` is the canonical form of a photo. There is no path field, ever.
 
 ## Run
 
