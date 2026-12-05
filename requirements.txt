@@ -1,0 +1,5 @@
+httpx
+pyyaml
+pytest
+pillow
+# Pins are added by the human after the first real install.

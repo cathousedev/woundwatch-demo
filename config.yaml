@@ -1,0 +1,10 @@
+fhir:
+  base_url: http://localhost:8080/fhir
+  auth: none          # allowed: none | bearer | backend_services_jwt
+model:
+  base_url: http://127.0.0.1:8081   # llama-server. NOT 8080.
+  name: local                       # required by the API shape, ignored by
+                                    # llama-server. llama-server has no model
+                                    # registry, so this may name a model that
+                                    # does not exist with no error until a
+                                    # request is actually made.
