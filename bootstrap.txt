@@ -1,0 +1,404 @@
+BRIEF: CREATE THE wound-copilot SKILL
+
+You are setting up a new project called wound-copilot in the current
+repository. Your job is to write instruction and planning files only.
+
+DO NOT write application code. Do not create analyze.py, seed.py, push.py,
+photos.py, context.py, describe.py, or any FHIR client. Do not create src/,
+app/, cv/, or tests/. Those are produced later by numbered steps that do not
+exist yet, and creating them now will corrupt the plan.
+
+Do not fetch anything from the internet. Do not "look up" FHIR, Epic, LOINC,
+SNOMED, or llama.cpp details. Everything you need is in this brief. If you
+believe something is missing, record it in the ASSUMPTIONS section of
+.agent/PLAN.md and continue.
+
+=====================================================================
+1. PROJECT
+=====================================================================
+
+State this in .agent/PLAN.md and .agent/CONTRACT.md, close to verbatim:
+
+  Read a series of wound photos and clinical context out of a FHIR server,
+  have a locally hosted MedGemma 2 vision-language model assess the wound's
+  trajectory and suggest next steps, and write a draft note back to the FHIR
+  server. Development target is HAPI FHIR. Eventual target is Epic. Not a
+  product, not production, no real patient data.
+
+State this invariant, verbatim:
+
+  Read a few wound photos out of a FHIR server, show them to a local model,
+  write one text note back into the FHIR server.
+
+Add one line: if a proposed task does not serve that loop, it is out of scope.
+
+=====================================================================
+2. THE LADDER
+=====================================================================
+
+Put this in .agent/PLAN.md as a list. Every level must end in something
+runnable and showable. A level that does not is a step inside a level.
+
+  L0  model-only   3 photos in a folder; local model describes them.
+                   Done when 5 cases are scored 1-5 on usefulness.
+  L1  the-loop     HAPI in Docker; fetch photos, analyze, POST note back.
+                   Done when one command runs end to end and the note is
+                   visible in the HAPI web UI. THIS IS THE PROJECT.
+  L2  real-case    Labs, conditions, meds, encounter pulled and passed in.
+                   Done when the note references a real lab value.
+  L3  numbers      Deterministic CV: quality gate, segmentation, area,
+                   trajectory math. Done when two runs give identical numbers.
+  L4  review       JSON schema output, a demo web page, write-back ledger.
+                   Done when someone who does not know FHIR can use it alone.
+  L5  guards       Keycloak, scope-enforcing proxy, audit events, image TTL,
+                   egress-deny test. Done when no token gives 401 and a wrong
+                   scope gives 403, with no change to application code.
+  L6  finetune     LoRA on the L0 baseline. Done when it beats baseline on
+                   held-out patients, reported stratified by skin tone.
+
+State clearly in PLAN.md: L0 through L4 are the project. L5 is the stated
+destination. L6 is optional and must not begin before the L0 baseline exists.
+
+=====================================================================
+3. THE FOUR SEAMS
+=====================================================================
+
+These go in both PLAN.md and CONTRACT.md, verbatim. They are what makes each
+level an addition rather than a rewrite.
+
+  1. Photos come from a PhotoSource interface, never a hardcoded path.
+  2. analyze(case) -> dict from the first line of code, even when the dict
+     has one key.
+  3. The FHIR base URL, the model base URL, and the auth mode all come from
+     config.yaml. No URLs or credentials in .py files, ever.
+  4. All FHIR writes go through a single function push(case, result).
+
+=====================================================================
+4. THE SKILL: .agent/skills/step-runner/SKILL.md
+=====================================================================
+
+Write this file with YAML front matter (name, description) and then these
+sections. The tone is addressed to a small coding model with limited context.
+Keep it under 120 lines.
+
+ROLE: "You are the typist. The plan is the architect. You do not design,
+plan, improve, refactor, or ask whether you should do something else."
+
+READ ORDER: exactly three things, in this order, then stop reading:
+  1. .agent/CONTRACT.md
+  2. .agent/steps/<STEP>.md
+  3. the last 5 lines of .agent/PROGRESS.md
+Add: do not run ls -R, do not search the codebase, do not open other files
+unless the step lists them under READ. Reading more makes you worse at this.
+
+THE LOOP: condense to six numbered lines:
+  1. Say in one line what the step is, five words.
+  2. Create or modify ONLY the files listed in TOUCH:, copying the snippets.
+  3. Run VERIFY, the exact command given.
+  4. Compare output to EXPECT, substring match.
+  5. Match: commit, append one line to PROGRESS.md, stop.
+  6. No match: fix once, re-run. Still no match: git checkout -- . , append
+     "BLOCKED <STEP>: <actual output>" to PROGRESS.md, stop. Do not try a
+     different approach.
+
+HARD RULES: include all ten, numbered:
+  1. Never modify files not listed in TOUCH:, not even formatting.
+  2. Never add a dependency. If one is needed it is listed under REQUIRES:.
+  3. Never invent an identifier. No LOINC, SNOMED, RxNorm, or CPT codes ever.
+     Use {"text": "..."} display-only unless a step gives you the code.
+  4. Never delete or weaken a test, fixture, or assertion to make VERIFY pass.
+     This is the one unforgivable action.
+  5. Never restructure the project, rename files, or tidy up.
+  6. Never print a summary of the whole project. Print the VERIFY output.
+  7. Never proceed to the next step. It belongs to someone else's session.
+  8. Always stop after one step, even with tokens left and the next step
+     obvious. Especially then.
+  9. If the step is ambiguous, take the smaller change, record it under
+     ASSUMPTIONS: in PROGRESS.md, and continue. Stop only on STOP IF:.
+  10. Commit message exactly: S<NN>: <step title>.
+
+FINAL MESSAGE FORMAT: no deviation, six labeled lines:
+  STEP: <id> <title>
+  FILES: <paths changed>
+  VERIFY: <command>
+  OUTPUT: <raw output verbatim>
+  RESULT: PASS or FAIL
+  NEXT: <next id> <title>  (or "BLOCKED - human needed")
+
+CLOSING SECTION titled "Why this is so strict": one short paragraph saying
+small models fail predictably by refactoring, inventing FHIR parameters,
+claiming success without running anything, and drifting into redesign.
+Every rule stops one of those. Better ideas go in PROGRESS.md, not in code.
+
+=====================================================================
+5. .agent/CONTRACT.md
+=====================================================================
+
+Under 70 lines. Sections, in this order:
+
+  WHAT THIS PROJECT IS        - the one sentence, plus the invariant.
+  LAYOUT (DO NOT CHANGE)      - the target directories and files, listed as
+                                a plain indented list. Include the ones that
+                                do not exist yet; they are the destination.
+                                config.yaml, analyze.py, describe.py,
+                                photos.py, push.py, seed.py, cv/quality.py,
+                                cv/segment.py, trajectory.py, app/,
+                                data/photos/, data/fixtures/, models/.
+  THE FOUR SEAMS              - verbatim from section 3 above.
+  RUNTIME FACTS               - copy these exactly, no additions:
+                                  - Inference is llama.cpp, run as
+                                    llama-server. One process, started
+                                    manually, on 127.0.0.1 port 8081.
+                                    It is not managed by Docker and not
+                                    started by application code.
+                                  - The model is reached through its
+                                    OpenAI-compatible endpoint at
+                                    model.base_url, path /v1/chat/completions.
+                                    There is no other inference path and no
+                                    inference SDK.
+                                  - Images are sent as data URIs in
+                                    image_url content parts, not as separate
+                                    file uploads and not as files on disk
+                                    the server can read.
+                                  - Images must go WITH their text in a
+                                    single user message, in one request.
+                                    There is no multi-turn image upload.
+                                  - Port 8080 belongs to HAPI. The model is
+                                    on 8081. Never swap them.
+                                  - llama-server must be started with
+                                    --mmproj <projector>.gguf. Without it the
+                                    server accepts images and describes them
+                                    without seeing them. This failure is
+                                    silent and must be assumed possible.
+  FORBIDDEN                   - no invented codes; no CarePlan.Create or
+                                ClinicalImpression.Create against Epic; no
+                                docStatus other than preliminary for AI
+                                notes; no note content type other than
+                                text/plain; no "cm2" unless a calibration
+                                value exists, use "relative area" instead;
+                                no new dependencies; no editing
+                                .agent/steps/*.md.
+  VERIFIED FHIR FACTS         - copy these exactly, and mark the file with a
+                                line saying only facts that appear here may
+                                be assumed, and new ones require a saved
+                                response in data/fixtures/:
+                                  - HAPI dev server supports read, search,
+                                    and create on all R4 resources.
+                                  - A patient's documents:
+                                    GET {base}/DocumentReference?subject=Patient/{id}
+                                  - A DocumentReference needs status,
+                                    subject, content[0].attachment.data as
+                                    base64, and attachment.contentType.
+                                    HAPI accepts it without type or date.
+                                  - Epic supports DocumentReference.Create
+                                    (Clinical Notes) only: text/plain,
+                                    first attachment only, context.encounter
+                                    required, docStatus preliminary.
+                                  - Epic wound data is Observation (LDA-W).
+                                    Wound photos are NOT reliably
+                                    retrievable as Media from Epic. Do not
+                                    design around Epic retrieval.
+  STYLE                       - Python 3.11, httpx, pathlib, type hints, one
+                                file per concern, no classes unless a step
+                                says so, print rather than log.
+
+=====================================================================
+6. .agent/PROGRESS.md
+=====================================================================
+
+Exactly two lines:
+
+  # PROGRESS - append only, newest at the bottom. Never rewrite history.
+
+  S00 PASS scaffolding written
+
+Add a short note at the top for the agent: one PASS line per step, fifteen
+words maximum; assumptions and blocks get their own labelled line; do not
+summarise.
+
+=====================================================================
+7. .agent/steps/ - STEP PACKET TEMPLATE
+=====================================================================
+
+Every step file uses exactly these headings:
+
+  # S<NN> - <title, eight words maximum>
+  WHY: <one line, no more>
+  READ: <files> or the word nothing
+  REQUIRES: <dependencies already in requirements.txt> or none
+  TOUCH: <exact paths, nothing else>
+  ## Copy this exactly
+  ## Run
+  EXPECT: <the exact substring that must appear>
+  ## Stop
+  (then: the commit command, the line to append to PROGRESS.md, and STOP.)
+
+Rules for writing steps: each step is one session, roughly one file, one
+VERIFY command, one EXPECT string. Snippets must be complete files or exact
+replacement blocks, never partial fragments or "add this method". Never
+include more than two VERIFY commands. If a step feels large, split it.
+
+Write these six step files now. They are the entire content of L0.
+
+  S01_walk_folder.md
+    WHY: prove the seam before any model or network code exists.
+    TOUCH: analyze.py
+    Snippet: a module with PHOTO_DIR = Path("data/photos"), load_case(id)
+    returning {"case_id", "photos": [{"path", "date"}]} by sorting *.jpg
+    filenames whose stem is the date, and analyze(case) returning
+    {"n_photos", "dates"}.
+    Run: python analyze.py
+    EXPECT: 'n_photos': 2
+
+  S01a_llama_server.md
+    WHY: S02 needs an endpoint to call.
+    READ: nothing
+    REQUIRES: llama.cpp binaries on PATH; the MedGemma 2 E4B weights GGUF
+              and its mmproj projector already in models/
+    TOUCH: no files - this step changes no code and starts no service
+           managed by the project
+    Content: write it as numbered manual actions, not as a code block.
+      1. Run: ls -lh models/*.gguf
+         There must be a weights file of roughly 5 GB AND a separate file
+         whose name contains "mmproj", roughly 1 GB. If either is missing,
+         STOP and report which. Do not download anything.
+      2. Note both exact filenames.
+      3. In a separate terminal, start the server and leave it running:
+           llama-server -m models/<weights>.gguf \
+                        --mmproj models/<mmproj>.gguf \
+                        -c 16384 -ngl 99 --jinja \
+                        --host 127.0.0.1 --port 8081
+         Substitute the real filenames. Do not change the port, do not
+         omit --mmproj, do not add --host 0.0.0.0.
+      4. If it fails to load for memory reasons, drop -c to 8192, retry once,
+         and record it under ASSUMPTIONS: in PROGRESS.md.
+    Run: curl -s http://127.0.0.1:8081/v1/models | head -c 300
+    EXPECT: "id"
+    Then: commit "S01a: Start the local llama.cpp server"; append
+          "S01a PASS llama-server up on 8081"; STOP.
+
+  S02_llama_one_image.md
+    WHY: find out whether the model says anything useful.
+    READ: CONTRACT.md section RUNTIME FACTS
+    REQUIRES: httpx, pyyaml
+    TOUCH: describe.py
+    Snippet: a complete file. Read config.yaml for model.base_url and
+    model.name. A helper builds a data URI: the literal prefix
+    "data:image/jpeg;base64," followed by base64 of the file bytes.
+    A describe(img, prompt) function POSTs to
+    {model.base_url}/v1/chat/completions with model, temperature 0.1,
+    stream False, and messages containing ONE user message whose content is
+    a list of exactly two parts, in this order: a text part holding the
+    prompt, then an image_url part whose image_url.url is the data URI.
+    Return choices[0].message.content. A __main__ block calls it on
+    data/photos/case-001/2026-11-12.jpg with the prompt: describe this
+    wound in three sentences, do not diagnose.
+    Run: python describe.py
+    EXPECT: no Traceback
+    Also: paste the raw output into PROGRESS.md under a line S02 OUTPUT:
+
+  S03_multi_image.md
+    WHY: the project is about change over time, not one photo.
+    TOUCH: analyze.py
+    Snippet: replace analyze() only, keeping load_case() as written in S01.
+    It reads model config, builds a prompt listing the case's photo dates in
+    order and asking what changed between the first and last photo,
+    referring to the dates, without diagnosing or estimating area. The user
+    message content is a list: first a text part with the prompt, then one
+    image_url part per photo in date order. Same endpoint, same parsing, and
+    the same data-URI helper style as S02. Return
+    {"case_id": ..., "summary": <text>}. The __main__ block prints
+    analyze(load_case("case-001"))["summary"].
+    Run: python analyze.py
+    EXPECT: 2026-
+
+  S04_eval_score.md
+    WHY: form an opinion on usefulness before building on top of it.
+    TOUCH: evals/score.py
+    Snippet: a short script that prints a case id and a blank usefulness
+    score for each of case-001 through case-005, one line each.
+    Run: python evals/score.py
+    EXPECT: five lines printed
+    Also: add four more photo folders and score each case by hand in
+    PROGRESS.md.
+
+  G0_gate.md
+    WHY: stop drift; make the next level start from truth.
+    TOUCH, and only these: .agent/CONTRACT.md, .agent/PROGRESS.md
+    Actions: list each directory in CONTRACT LAYOUT and compare with what
+    exists; for each mismatch edit that one line of CONTRACT to match
+    reality and change nothing else; append G0 PASS contract refreshed; then
+    git add -A, commit "G0: contract refresh", git tag level-0.
+    EXPECT: level-0
+    Add a line in the file saying gate steps are the only steps permitted to
+    edit CONTRACT.md, and that this is deliberate.
+
+=====================================================================
+8. .agent/steps/INDEX.md
+=====================================================================
+
+A checklist of all steps grouped by level, using [ ] for not started, [x] for
+pass, [!] for blocked. List the six steps above as existing under L0.
+List L1 through L5 as named groups with their individual steps marked
+"(not yet written)".
+
+  L0 group order: S01, S01a, S02, S03, S04, G0.
+  L1 group: S06 config loader and fhir/client.py, S07 seed.py with a Patient
+  and two photo DocumentReferences, S08 photos.py with PhotoSource and
+  FhirPhotoSource, S09 push.py creating a DocumentReference, S10 Makefile
+  demo1 target, G1 gate.
+  L2 group: labs, conditions, context.py, phi.py, prompt v2, second patient,
+  G2 gate.
+  L3 group: quality gate, segmentation, trajectory, metric table,
+  calibration guard, G3 gate.
+  L4 group: schema, /api/case route, demo page, result cards, precompute,
+  ledger, G4 gate.
+  L5 group: keycloak, jwt proxy, scope checks, private_key_jwt, audit
+  events, TTL purge, egress-deny test, G5 gate.
+
+=====================================================================
+9. PROJECT ROOT FILES
+=====================================================================
+
+  config.yaml
+    fhir:
+      base_url: http://localhost:8080/fhir
+      auth: none          # allowed: none | bearer | backend_services_jwt
+    model:
+      base_url: http://127.0.0.1:8081   # llama-server. NOT 8080.
+      name: local                       # required by the API shape,
+                                        # ignored by llama-server
+    Add a comment noting that model.name is a placeholder because
+    llama-server has no model registry, and that config.yaml may name a model
+    that does not exist without any error until a request is made.
+
+  requirements.txt
+    httpx, pyyaml, pytest, pillow. Pin the versions you actually install,
+    nothing more. Do not add an inference SDK. Model calls use httpx.
+
+  Makefile
+    Targets: smoke (import yaml and httpx, print ok), up, down, demo1.
+    Do not add a step that starts llama-server; it is started manually.
+
+  .gitignore
+    __pycache__/, *.pyc, .venv/, .env, models/, data/cache/
+
+=====================================================================
+10. WHEN YOU ARE DONE
+=====================================================================
+
+Do not run the project. Do not install anything. Do not start Docker. Do not
+start llama-server. Do not download model weights.
+
+Report, in this order:
+  1. The tree of .agent/ and any root files you created.
+  2. The exact text of the READ ORDER section from SKILL.md, so it can be
+     reviewed for clarity.
+  3. Any ASSUMPTIONS you recorded.
+  4. This line, exactly:
+     Use the step-runner skill. Read .agent/CONTRACT.md, then
+     .agent/steps/S01_walk_folder.md, then the last 5 lines of
+     .agent/PROGRESS.md. Execute S01 only.
+
+Nothing else. No summary of the plan. No suggestions for improvements. No
+offer to write the application code.
